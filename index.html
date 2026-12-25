@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MetaWipe — Strip GPS & Compress Photos</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #07070c;
+    color: #e5e7eb;
+    font-family: system-ui, -apple-system, sans-serif;
+    padding: 16px;
+    min-height: 100vh;
+  }
+  h1 {
+    font-size: 24px;
+    background: linear-gradient(90deg, #ff4d6d, #ffb703);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+  }
+  .sub { font-size: 13px; color: #9ca3af; margin: 6px 0 18px; line-height: 1.4; }
+  .drop {
+    border: 2px dashed #374151;
+    border-radius: 14px;
+    padding: 28px 16px;
+    text-align: center;
+    background: #0d0d15;
+  }
+  .drop input { display: none; }
+  .drop label {
+    display: inline-block;
+    background: #1f2937;
+    color: #ffb703;
+    padding: 12px 20px;
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .box {
+    background: #0f0f18;
+    border: 1px solid #1f2937;
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .box .k { font-size: 11px; color: #6b7280; text-transform: uppercase; letter-spacing: 0.5px; }
+  .box .v { font-size: 17px; font-weight: 800; margin-top: 4px; }
+  .old .v { color: #ff4d6d; }
+  .new .v { color: #00ffa3; }
+  .badge {
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(0, 255, 163, 0.1);
+    border: 1px solid rgba(0, 255, 163, 0.3);
+    color: #00ffa3;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    display: none;
+  }
+  #preview {
+    width: 100%;
+    border-radius: 12px;
+    margin-top: 14px;
+    display: none;
+    max-height: 320px;
+    object-fit: contain;
+    background: #000;
+  }
+  button {
+    width: 100%;
+    margin-top: 12px;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #ff4d6d, #ffb703);
+    color: #000;
+    font-weight: 900;
+    font-size: 15px;
+    cursor: pointer;
+    display: none;
+  }
+  .note {
+    font-size: 12px;
+    color: #6b7280;
+    margin-top: 14px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+  <h1>MetaWipe</h1>
+  <div class="sub">Strip GPS &amp; EXIF metadata. Compress photos. 100% offline — nothing is uploaded.</div>
+
+  <div class="drop">
+    <input type="file" id="file" accept="image/*">
+    <label for="file">📷 Select Photo</label>
+  </div>
+
+  <div class="stats">
+    <div class="box old">
+      <div class="k">Original Size</div>
+      <div class="v" id="oldSize">—</div>
+    </div>
+    <div class="box new">
+      <div class="k">Clean Size</div>
+      <div class="v" id="newSize">—</div>
+    </div>
+  </div>
+
+  <div class="badge" id="badge">✓ EXIF &amp; GPS metadata removed</div>
+
+  <img id="preview" alt="Clean preview">
+  <button id="download">⬇️ Download Clean Photo</button>
+
+  <div class="note">
+    • Photos are redrawn on canvas, which strips EXIF, GPS, device, and timestamp metadata automatically.<br>
+    • Everything runs locally in your browser. No server, no upload, no tracking.
+  </div>
+
+<script>
+let cleanBlob = null;
+let cleanName = 'clean-photo.jpg';
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(2) + ' MB';
+}
+
+document.getElementById('file').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  document.getElementById('oldSize').innerText = formatBytes(file.size);
+  document.getElementById('newSize').innerText = 'Processing...';
+
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    const maxDim = 1920;
+    let w = img.width, h = img.height;
+
+    if (w > maxDim || h > maxDim) {
+      if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else { w = Math.round(w * maxDim / h); h = maxDim; }
+    }
+
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+
+    canvas.toBlob((blob) => {
+      cleanBlob = blob;
+      document.getElementById('newSize').innerText = formatBytes(blob.size);
+      document.getElementById('badge').style.display = 'block';
+
+      const p = document.getElementById('preview');
+      p.src = URL.createObjectURL(blob);
+      p.style.display = 'block';
+      document.getElementById('download').style.display = 'block';
+
+      const base = file.name.replace(/\.[^.]+$/, '');
+      cleanName = base + '-clean.jpg';
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.78);
+  };
+
+  img.src = url;
+});
+
+document.getElementById('download').addEventListener('click', () => {
+  if (!cleanBlob) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(cleanBlob);
+  a.download = cleanName;
+  a.click();
+});
+</script>
+</body>
+</html>
